@@ -17,5 +17,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(raylib)
 
 # Tworzymy plik wykonywalny o nazwie WaterCards
-add_executable(WaterCards main.cpp)
+add_executable(WaterCards src/main.cpp
+        src/cell.h
+        src/board.cpp
+        src/board.h)
 target_link_libraries(WaterCards PRIVATE raylib)
