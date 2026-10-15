@@ -1,20 +1,59 @@
-#include "board.h"
+#include "Board.h"
 #include "raylib.h"
 
-board::board() {
+Board::Board() {
     grid.resize(SIZE, std::vector(SIZE, cellState::WATER));
 }
 
-bool board::isInside(int x, int y) const {
+bool Board::isInside(int x, int y) const {
     return (x >= 0 && x < SIZE && y >= 0 && y < SIZE);
 }
 
-cellState board::getCellState(int x, int y) const {
+cellState Board::getCellState(int x, int y) const {
     if (!isInside(x, y)) return cellState::WATER;
     return grid[y][x];
 }
 
-bool board::receiveShot(int x, int y) {
+// Weryfikacja poprawności postawienia statku
+bool Board::canPlaceShip(const Ship& ship) const {
+    // Pobieramy listę wszystkich kafelków, które zajmie ten statek
+    std::vector<std::pair<int, int>> coords = ship.getOccupiedCoords();
+
+    for (const auto& coord : coords) {
+        int cx = coord.first;
+        int cy = coord.second;
+
+        // 1. Sprawdzamy, czy maszt nie wystaje poza krawędź planszy
+        if (!isInside(cx, cy)) {
+            return false;
+        }
+
+        // 2. Sprawdzamy, czy pole nie jest już zajęte przez inny okręt
+        if (grid[cy][cx] != cellState::WATER) {
+            return false;
+        }
+    }
+
+    return true; // Wszystkie pola są wolne i wewnątrz planszy
+}
+
+// Właściwe postawienie statku
+bool Board::placeShip(const Ship& ship) {
+    if (!canPlaceShip(ship)) {
+        return false; // Nie można postawić w tym miejscu
+    }
+
+    // Oznaczamy pola na siatce jako SHIP
+    for (const auto& coord : ship.getOccupiedCoords()) {
+        grid[coord.second][coord.first] = cellState::SHIP;
+    }
+
+    // Dodajemy okręt do naszej floty
+    ships.push_back(ship);
+    return true;
+}
+
+bool Board::receiveShot(int x, int y) {
     if (!isInside(x, y)) return false;
 
     if (grid[y][x] == cellState::SHIP) {
@@ -28,7 +67,7 @@ bool board::receiveShot(int x, int y) {
 }
 
 // rysowanie planszy na ekranie
-void board::draw(int startX, int startY, int cellSize, bool hideShips) const {
+void Board::draw(int startX, int startY, int cellSize, bool hideShips) const {
     for (int y = 0; y < SIZE; ++y) {
         for (int x = 0; x < SIZE; ++x) {
             // obliczenie pozycji pikselowej lewego gornego rogu komorki
@@ -60,4 +99,8 @@ void board::draw(int startX, int startY, int cellSize, bool hideShips) const {
             DrawRectangleLines(cellX, cellY, cellSize, cellSize, BLACK);
         }
     }
+}
+// Zwraca stałą referencję do listy statków na planszy (tylko do odczytu, bez kopiowania danych)
+const std::vector<Ship>& Board::getShips() const {
+    return ships;
 }

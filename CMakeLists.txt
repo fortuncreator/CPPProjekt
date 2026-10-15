@@ -17,8 +17,13 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(raylib)
 
 # Tworzymy plik wykonywalny o nazwie WaterCards
-add_executable(WaterCards src/main.cpp
-        src/cell.h
-        src/board.cpp
-        src/board.h)
+add_executable(WaterCards src/Main.cpp
+        src/Cell.h
+        src/Board.cpp
+        src/Board.h
+        src/Ship.cpp
+        src/Ship.h)
 target_link_libraries(WaterCards PRIVATE raylib)
+
+# Automatyczne kopiowanie folderu z grafikami do katalogu roboczego programu
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
