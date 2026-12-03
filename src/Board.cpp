@@ -15,9 +15,10 @@ cellState Board::getCellState(int x, int y) const {
 }
 
 // Weryfikacja poprawności postawienia statku
-bool Board::canPlaceShip(const Ship& ship) const {
+bool Board::canPlaceShip(const std::shared_ptr<Ship>& ship) const {
+    if (!ship) return false; // zabezpieczenie przed pustym wskaźnikiem
     // Pobieramy listę wszystkich kafelków, które zajmie ten statek
-    std::vector<std::pair<int, int>> coords = ship.getOccupiedCoords();
+    std::vector<std::pair<int, int>> coords = ship->getOccupiedCoords();
 
     for (const auto& coord : coords) {
         int cx = coord.first;
@@ -38,13 +39,13 @@ bool Board::canPlaceShip(const Ship& ship) const {
 }
 
 // Właściwe postawienie statku
-bool Board::placeShip(const Ship& ship) {
+bool Board::placeShip(std::shared_ptr<Ship> ship) {
     if (!canPlaceShip(ship)) {
         return false; // Nie można postawić w tym miejscu
     }
 
     // Oznaczamy pola na siatce jako SHIP
-    for (const auto& coord : ship.getOccupiedCoords()) {
+    for (const auto& coord : ship->getOccupiedCoords()) {
         grid[coord.second][coord.first] = cellState::SHIP;
     }
 
@@ -58,6 +59,13 @@ bool Board::receiveShot(int x, int y) {
 
     if (grid[y][x] == cellState::SHIP) {
         grid[y][x] = cellState::HIT;
+        // Szukamy statku stojącego na tym polu i zadajemy mu 1 punkt obrażeń
+        for (auto& ship : ships) {
+            if (ship->occupies(x, y)) {
+                ship->hit();
+                break; // Jeden kafelek = jeden statek, więc przerywamy pętlę
+            }
+        }
         return true;
     } else if (grid[y][x] == cellState::WATER) {
         grid[y][x] = cellState::MISS;
@@ -79,17 +87,18 @@ void Board::draw(int startX, int startY, int cellSize, bool hideShips) const {
 
             switch (state) {
                 case cellState::WATER:
-                    cellColor = LIGHTGRAY; // Pusta woda
+                    cellColor = WHITE;   // Biała woda zamiast LIGHTGRAY
                     break;
                 case cellState::SHIP:
-                    // Jeśli statki mają być ukryte (plansza wroga), rysujemy jak wodę
-                    cellColor = hideShips ? LIGHTGRAY : DARKGRAY;
+                    // Zawsze WHITE - pod Twoimi statkami kafelki też są białe,
+                    // dzięki czemu znikają białe piksele przy krawędziach PNG
+                    cellColor = WHITE;
                     break;
                 case cellState::MISS:
-                    cellColor = SKYBLUE;   // Pudło
+                    cellColor = SKYBLUE; // Pudło (wyraźnie odetnie się od bieli)
                     break;
                 case cellState::HIT:
-                    cellColor = RED;       // Trafienie
+                    cellColor = RED;     // Trafienie
                     break;
             }
 
@@ -101,6 +110,27 @@ void Board::draw(int startX, int startY, int cellSize, bool hideShips) const {
     }
 }
 // Zwraca stałą referencję do listy statków na planszy (tylko do odczytu, bez kopiowania danych)
-const std::vector<Ship>& Board::getShips() const {
+const std::vector<std::shared_ptr<Ship>>& Board::getShips() const {
     return ships;
+}
+
+// Sprawdza, czy wszystkie statki na planszy zostały zatopione (warunek końca gry)
+bool Board::allShipsSunk() const {
+    if (ships.empty()) return false; // Pusta plansza nie oznacza jeszcze wygranej
+
+    for (const auto& ship : ships) {
+        if (!ship->isSunk()) {
+            return false; // Znalazł się przynajmniej jeden cały statek
+        }
+    }
+    return true; // Każdy statek ma isSunk() == true
+}
+
+void Board::clear() {
+    for (int y = 0; y < SIZE; ++y) {
+        for (int x = 0; x < SIZE; ++x) {
+            grid[y][x] = cellState::WATER;
+        }
+    }
+    ships.clear();
 }
