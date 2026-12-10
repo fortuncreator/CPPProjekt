@@ -22,6 +22,9 @@ public:
     const std::vector<std::shared_ptr<Ship>>& getShips() const;
     void draw(int startX, int startY, int cellSize, bool hideShips) const;
     void clear(); // Czyści siatkę do samej wody i usuwa statki
+    bool hasBeenShot(int x, int y) const;            // Czy pole to już HIT lub MISS
+    bool isShipSunkAt(int x, int y) const;           // Czy na tym polu stoi zatopiony statek
+    void drawHitOverlays(int startX, int startY, int cellSize) const; // Czerwone X na wierzchu statków
 private:
     // Dwuwymiarowa siatka pól przechowująca aktualne stany (WATER, SHIP, MISS, HIT)
     std::vector<std::vector<cellState>> grid;

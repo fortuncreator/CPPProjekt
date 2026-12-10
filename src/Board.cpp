@@ -134,3 +134,35 @@ void Board::clear() {
     }
     ships.clear();
 }
+
+bool Board::hasBeenShot(int x, int y) const {
+    if (!isInside(x, y)) return true;
+    return grid[y][x] == cellState::HIT || grid[y][x] == cellState::MISS;
+}
+
+bool Board::isShipSunkAt(int x, int y) const {
+    for (const auto& ship : ships) {
+        if (ship->occupies(x, y)) {
+            return ship->isSunk();
+        }
+    }
+    return false;
+}
+
+void Board::drawHitOverlays(int startX, int startY, int cellSize) const {
+    for (int y = 0; y < SIZE; ++y) {
+        for (int x = 0; x < SIZE; ++x) {
+            if (grid[y][x] == cellState::HIT) {
+                int cx = startX + x * cellSize;
+                int cy = startY + y * cellSize;
+                DrawRectangle(cx, cy, cellSize, cellSize, Fade(RED, 0.45f));
+                DrawLineEx({ static_cast<float>(cx + 6), static_cast<float>(cy + 6) },
+                           { static_cast<float>(cx + cellSize - 6), static_cast<float>(cy + cellSize - 6) },
+                           3.0f, WHITE);
+                DrawLineEx({ static_cast<float>(cx + cellSize - 6), static_cast<float>(cy + 6) },
+                           { static_cast<float>(cx + 6), static_cast<float>(cy + cellSize - 6) },
+                           3.0f, WHITE);
+            }
+        }
+    }
+}

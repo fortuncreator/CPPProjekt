@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "Board.h"
 #include "Ship.h"
+#include "EnemyAI.h"
 #include <memory>
 
 // Stany w jakich może znajdować się aplikacja
@@ -8,7 +9,8 @@ enum class GameState {
     MENU,       // Menu główne (przyciski START, LOADOUT, EXIT)
     LOADOUT,    // Wybór floty za punkty (i później kart)
     PLACEMENT,  // Rozstawianie wybranych statków na planszy
-    BATTLE      // Właściwa bitwa
+    BATTLE,      // Właściwa bitwa
+    GAME_OVER,
 };
 
 // Opis pojedynczego typu okrętu dostępnego w ekranie Loadout
@@ -104,6 +106,11 @@ int main() {
 
     std::vector<std::shared_ptr<Ship>> shipsToPlace; // Lista okrętów czekających na postawienie
     int currentShipIndex = 0;                        // Indeks aktualnie trzymanego statku
+
+    EnemyAI enemyAI;
+    bool isPlayerTurn = true;
+    float botTurnTimer = 0.0f; // Małe opóźnienie, żeby gracz widział kolejne strzały bota
+    bool playerWon = false;
 
     // Główna pętla gry – działa dopóki nie zamkniesz okna (np. X lub klawisz ESC)
     while (!WindowShouldClose()) {
@@ -259,6 +266,7 @@ int main() {
                     currentState = GameState::MENU;
                 }
 
+
                 // 1. Rysujemy planszę gracza i statki, które już zdążył postawić
                 playerBoard.draw(playerBoardX, boardsY, cellSize, false);
                 for (const auto& ship : playerBoard.getShips()) {
@@ -300,13 +308,16 @@ int main() {
                             DrawRectangle(cx, cy, cellSize, cellSize, highlight);
                         }
 
-                        // Kliknięcie LPM stawia statek, jeśli miejsce jest legalne
                         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && valid) {
                             playerBoard.placeShip(currentShip);
                             currentShipIndex++;
 
-                            // Jeśli postawiliśmy ostatni statek -> przechodzimy do bitwy!
+                            // Jeśli postawiliśmy ostatni statek -> losujemy flotę bota i zaczynamy bitwę!
                             if (currentShipIndex >= static_cast<int>(shipsToPlace.size())) {
+                                enemyAI.reset();
+                                enemyAI.generateFleet(enemyBoard, MAX_POINTS);
+                                isPlayerTurn = true;
+                                botTurnTimer = 0.0f;
                                 currentState = GameState::BATTLE;
                             }
                         }
@@ -335,19 +346,109 @@ int main() {
             }
 
             case GameState::BATTLE: {
-                // Tutaj przenieś dotychczasowy kod rysowania plansz (YOU, ENEMY) i statków:
-                DrawText("YOU", playerBoardX + 160, 70, 30, BLACK);
-                DrawText("ENEMY", enemyBoardX + 140, 70, 30, MAROON);
-                DrawText("=>", 620, 300, 40, MAROON);
+                if (DrawButton(btnBackFromLoadout, "< MENU", 20, LIGHTGRAY, GRAY, BLACK)) {
+                    currentState = GameState::MENU;
+                }
 
+                DrawText("YOU", playerBoardX + 160, 70, 30, WHITE);
+                DrawText("ENEMY", enemyBoardX + 140, 70, 30, { 255, 110, 110, 255 });
+
+                // Wskaźnik czyja tura na środku ekranu
+                if (isPlayerTurn) {
+                    DrawText("=>", 615, 290, 44, GREEN);
+                    DrawText("TWOJA TURA", 575, 345, 20, GREEN);
+                } else {
+                    DrawText("<=", 615, 290, 44, { 255, 110, 110, 255 });
+                    DrawText("TURA WROGA", 575, 345, 20, { 255, 110, 110, 255 });
+                }
+
+                // 1. Rysowanie planszy gracza + statków + czerwonych trafień X na wierzchu
                 playerBoard.draw(playerBoardX, boardsY, cellSize, false);
-
                 for (const auto& ship : playerBoard.getShips()) {
                     Texture2D texture = shipTextures[ship->getTextureIndex()];
                     ship->draw(playerBoardX, boardsY, cellSize, texture);
                 }
+                playerBoard.drawHitOverlays(playerBoardX, boardsY, cellSize);
 
+                // 2. Rysowanie planszy wroga (pokazujemy tekstury tylko zatopionych statków!)
                 enemyBoard.draw(enemyBoardX, boardsY, cellSize, true);
+                for (const auto& ship : enemyBoard.getShips()) {
+                    if (ship->isSunk()) {
+                        Texture2D texture = shipTextures[ship->getTextureIndex()];
+                        ship->draw(enemyBoardX, boardsY, cellSize, texture);
+                    }
+                }
+                enemyBoard.drawHitOverlays(enemyBoardX, boardsY, cellSize);
+
+                // 3. Logika tury gracza (kliknięcie na planszy wroga)
+                if (isPlayerTurn) {
+                    int mouseX = GetMouseX();
+                    int mouseY = GetMouseY();
+                    bool mouseOnEnemy = (mouseX >= enemyBoardX && mouseX < enemyBoardX + Board::SIZE * cellSize &&
+                                         mouseY >= boardsY && mouseY < boardsY + Board::SIZE * cellSize);
+
+                    if (mouseOnEnemy) {
+                        int gx = (mouseX - enemyBoardX) / cellSize;
+                        int gy = (mouseY - boardsY) / cellSize;
+
+                        if (!enemyBoard.hasBeenShot(gx, gy)) {
+                            // Celownik pod kursorem
+                            DrawRectangle(enemyBoardX + gx * cellSize, boardsY + gy * cellSize,
+                                          cellSize, cellSize, Fade(GOLD, 0.4f));
+
+                            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                                bool hit = enemyBoard.receiveShot(gx, gy);
+                                if (enemyBoard.allShipsSunk()) {
+                                    playerWon = true;
+                                    currentState = GameState::GAME_OVER;
+                                } else if (!hit) {
+                                    // Pudło oddaje turę botowi (trafienie daje kolejny strzał)
+                                    isPlayerTurn = false;
+                                    botTurnTimer = 0.55f;
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // 4. Logika tury bota (z opóźnieniem 0.55s na strzał, żeby było widać jego ruchy)
+                    botTurnTimer -= GetFrameTime();
+                    if (botTurnTimer <= 0.0f) {
+                        bool hit = enemyAI.takeTurn(playerBoard);
+                        if (playerBoard.allShipsSunk()) {
+                            playerWon = false;
+                            currentState = GameState::GAME_OVER;
+                        } else if (hit) {
+                            // Bot trafił -> strzela dalej w trybie dobijania po kolejnej pauzie
+                            botTurnTimer = 0.55f;
+                        } else {
+                            // Bot spudłował -> wraca tura gracza
+                            isPlayerTurn = true;
+                        }
+                    }
+                }
+                break;
+            }
+
+            case GameState::GAME_OVER: {
+                DrawText(playerWon ? "ZWYCIESTWO!" : "PORAZKA!",
+                         playerWon ? 500 : 535, 35, 44, playerWon ? GREEN : RED);
+
+                // Pokazujemy obie plansze i odsłaniamy całą flotę wroga, żeby było widać jak stał
+                playerBoard.draw(playerBoardX, boardsY, cellSize, false);
+                for (const auto& ship : playerBoard.getShips()) {
+                    ship->draw(playerBoardX, boardsY, cellSize, shipTextures[ship->getTextureIndex()]);
+                }
+                playerBoard.drawHitOverlays(playerBoardX, boardsY, cellSize);
+
+                enemyBoard.draw(enemyBoardX, boardsY, cellSize, false);
+                for (const auto& ship : enemyBoard.getShips()) {
+                    ship->draw(enemyBoardX, boardsY, cellSize, shipTextures[ship->getTextureIndex()]);
+                }
+                enemyBoard.drawHitOverlays(enemyBoardX, boardsY, cellSize);
+
+                if (DrawButton({ 520.0f, 570.0f, 240.0f, 50.0f }, "POWROT DO MENU", 22, LIGHTGRAY, GRAY, BLACK)) {
+                    currentState = GameState::MENU;
+                }
                 break;
             }
 
