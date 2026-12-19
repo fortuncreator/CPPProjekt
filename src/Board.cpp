@@ -166,3 +166,28 @@ void Board::drawHitOverlays(int startX, int startY, int cellSize) const {
         }
     }
 }
+
+void Board::scanCell(int x, int y) {
+    if (!isInside(x, y)) return;
+    if (grid[y][x] == cellState::WATER) {
+        grid[y][x] = cellState::MISS;
+    }
+}
+
+bool Board::hitRandomShipCell() {
+    std::vector<std::pair<int, int>> targets;
+
+    // Zbieramy wszystkie jeszcze nietrafione pola wrogich statków
+    for (int y = 0; y < SIZE; ++y) {
+        for (int x = 0; x < SIZE; ++x) {
+            if (grid[y][x] == cellState::SHIP) {
+                targets.emplace_back(x, y);
+            }
+        }
+    }
+
+    if (targets.empty()) return false;
+
+    int idx = GetRandomValue(0, static_cast<int>(targets.size()) - 1);
+    return receiveShot(targets[idx].first, targets[idx].second);
+}

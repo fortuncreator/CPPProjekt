@@ -24,7 +24,9 @@ add_executable(WaterCards src/Main.cpp
         src/Ship.cpp
         src/Ship.h
         src/EnemyAI.cpp
-        src/EnemyAI.h)
+        src/EnemyAI.h
+        src/Game.cpp
+        src/Game.h)
 target_link_libraries(WaterCards PRIVATE raylib)
 
 # Automatyczne kopiowanie folderu z grafikami do katalogu roboczego programu

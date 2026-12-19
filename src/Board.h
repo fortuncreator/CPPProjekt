@@ -25,6 +25,8 @@ public:
     bool hasBeenShot(int x, int y) const;            // Czy pole to już HIT lub MISS
     bool isShipSunkAt(int x, int y) const;           // Czy na tym polu stoi zatopiony statek
     void drawHitOverlays(int startX, int startY, int cellSize) const; // Czerwone X na wierzchu statków
+    void scanCell(int x, int y);  // Dla Sonaru i Torpedy: zamienia pustą WATER na MISS
+    bool hitRandomShipCell();     // Dla Rakiety: trafia 1 losowe nietrafione pole statku
 private:
     // Dwuwymiarowa siatka pól przechowująca aktualne stany (WATER, SHIP, MISS, HIT)
     std::vector<std::vector<cellState>> grid;
